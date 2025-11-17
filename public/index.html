@@ -1,0 +1,120 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>엑셀 파일 업로드 - Google Sheets 연동</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <div class="container">
+    <header>
+      <h1>📊 출퇴근 관리 시스템</h1>
+      <p>엑셀 파일을 업로드하여 Google Sheets에 자동으로 저장합니다</p>
+    </header>
+
+    <main>
+      <!-- 업로드 영역 -->
+      <div class="upload-section">
+        <div class="upload-box" id="uploadBox">
+          <div class="upload-icon">📁</div>
+          <h2>엑셀 파일 업로드</h2>
+          <p>파일을 드래그 앤 드롭하거나 클릭하여 선택하세요</p>
+          <p class="file-format">지원 형식: .xlsx, .xls</p>
+
+          <input
+            type="file"
+            id="fileInput"
+            accept=".xlsx,.xls"
+            style="display: none;"
+          >
+
+          <button class="upload-btn" id="selectFileBtn">파일 선택</button>
+        </div>
+
+        <!-- 선택된 파일 정보 -->
+        <div class="file-info" id="fileInfo" style="display: none;">
+          <div class="file-details">
+            <span class="file-icon">📄</span>
+            <div class="file-text">
+              <div class="file-name" id="fileName"></div>
+              <div class="file-size" id="fileSize"></div>
+            </div>
+            <button class="remove-btn" id="removeFileBtn">✕</button>
+          </div>
+          <button class="submit-btn" id="uploadBtn">업로드 시작</button>
+        </div>
+      </div>
+
+      <!-- 진행 상황 -->
+      <div class="progress-section" id="progressSection" style="display: none;">
+        <div class="progress-bar">
+          <div class="progress-fill" id="progressFill"></div>
+        </div>
+        <p class="progress-text" id="progressText">업로드 중...</p>
+      </div>
+
+      <!-- 결과 메시지 -->
+      <div class="message" id="message" style="display: none;"></div>
+
+      <!-- Google Sheets 링크 -->
+      <div class="sheets-link">
+        <a
+          href="https://docs.google.com/spreadsheets/d/19_pFe2FVKot0bRo_x5hraddMe0z_UZjgf0iVf1YydJ8/edit"
+          target="_blank"
+          class="link-btn"
+        >
+          📊 Google Sheets에서 보기
+        </a>
+      </div>
+
+      <!-- 데이터 형식 안내 -->
+      <div class="info-section">
+        <h3>📋 엑셀 파일 형식 안내</h3>
+        <div class="table-wrapper">
+          <table class="format-table">
+            <thead>
+              <tr>
+                <th>근무일</th>
+                <th>이름</th>
+                <th>휴대폰번호</th>
+                <th>출근시간</th>
+                <th>퇴근시간</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td>2024-01-15</td>
+                <td>홍길동</td>
+                <td>010-1234-5678</td>
+                <td>09:00</td>
+                <td>18:00</td>
+              </tr>
+              <tr>
+                <td>2024-01-15</td>
+                <td>김철수</td>
+                <td>010-9876-5432</td>
+                <td>09:30</td>
+                <td>18:30</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+        <ul class="info-list">
+          <li>첫 번째 행은 헤더로 간주됩니다</li>
+          <li>근무일은 YYYY-MM-DD 형식을 권장합니다</li>
+          <li>휴대폰번호는 끝 4자리만 자동 추출됩니다</li>
+          <li>시간은 HH:MM 형식으로 입력하세요</li>
+          <li>업로드한 데이터는 자동으로 정렬되어 누적됩니다</li>
+        </ul>
+      </div>
+    </main>
+
+    <footer>
+      <p>Made with ❤️ for attendance management</p>
+    </footer>
+  </div>
+
+  <script src="script.js"></script>
+</body>
+</html>
