@@ -1,0 +1,225 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>신규 교육 - TBM 교육 관리</title>
+<link rel="stylesheet" href="/css/style.css">
+<style>
+.certificate {
+  border: 3px double #333;
+  padding: 48px 40px;
+  text-align: center;
+  max-width: 680px;
+  margin: 0 auto;
+  font-family: '맑은 고딕', serif;
+}
+.certificate h1 { font-size: 2rem; font-weight: 700; margin-bottom: 1.5rem; }
+.certificate .cert-name { font-size: 2.5rem; font-weight: 700; border-bottom: 2px solid #333; padding-bottom: .5rem; margin: 1.5rem 0; }
+.certificate .cert-body { font-size: 1rem; line-height: 2; text-align: left; margin: 1.5rem 0; }
+.certificate .cert-sig { margin-top: 3rem; }
+</style>
+</head>
+<body>
+<div class="layout">
+  <aside class="sidebar" id="sidebar">
+    <div class="sidebar-logo"><h2>🦺 TBM 교육 관리</h2><div class="version">안전 교육 이수 관리 시스템</div></div>
+    <div class="sidebar-user"><div class="name" id="sidebarName">-</div><span class="role-badge" id="sidebarRole">-</span></div>
+    <nav id="sidebarNav"></nav>
+    <div class="sidebar-footer"><button class="btn btn-secondary btn-block" onclick="logout()">🚪 로그아웃</button></div>
+  </aside>
+
+  <main class="main-content">
+    <div class="page-header">
+      <div><h1>🎓 신규 교육</h1><p>입사 후 필수 안전 교육을 이수하세요</p></div>
+    </div>
+
+    <!-- Already done -->
+    <div id="alreadyDone" class="hidden">
+      <div class="card" style="text-align:center;padding:3rem">
+        <div style="font-size:3rem;margin-bottom:1rem">✅</div>
+        <h2 style="margin-bottom:.5rem">신규 교육 이수 완료</h2>
+        <p style="color:var(--gray-600)" id="oriDoneDate"></p>
+        <div style="margin-top:1.5rem;display:flex;justify-content:center;gap:.75rem">
+          <button class="btn btn-primary" onclick="printCertificate()">🖨️ 이수증 출력</button>
+          <a href="/worker/" class="btn btn-secondary">홈으로</a>
+        </div>
+      </div>
+    </div>
+
+    <!-- Education content -->
+    <div id="eduSection">
+      <div id="alertBox" class="alert hidden"></div>
+
+      <div class="card" id="noContent" style="display:none;text-align:center;padding:3rem">
+        <div style="font-size:3rem;margin-bottom:1rem">📚</div>
+        <h3>등록된 신규 교육 내용이 없습니다</h3>
+        <p style="color:var(--gray-600);margin:.5rem 0">관리자가 교육 내용을 등록할 때까지 기다려주세요.</p>
+        <br>
+        <button class="btn btn-success btn-lg" onclick="completeWithoutContent()">교육 이수 처리</button>
+      </div>
+
+      <div id="contentSection" style="display:none">
+        <div class="card">
+          <div class="card-header">
+            <div>
+              <h3 class="card-title" id="eduTitle">신규 교육</h3>
+              <p style="color:var(--gray-600);font-size:.875rem" id="eduDuration"></p>
+            </div>
+            <div class="timer-ring" id="timerRing">
+              <span id="timerDisplay">--:--</span>
+              <span class="timer-label">남은 시간</span>
+            </div>
+          </div>
+
+          <div id="eduContent" style="
+            background:var(--gray-50);
+            border-radius:8px;
+            padding:1.5rem;
+            white-space:pre-wrap;
+            line-height:1.8;
+            font-size:.95rem;
+            max-height:400px;
+            overflow-y:auto;
+            border:1px solid var(--gray-200);
+          "></div>
+        </div>
+
+        <div style="text-align:center;margin-top:1.5rem">
+          <button class="btn btn-success btn-lg" id="completeBtn" disabled onclick="completeEducation()">
+            📝 교육 이수 완료
+          </button>
+          <p id="completeHint" style="margin-top:.75rem;color:var(--gray-600);font-size:.875rem">
+            교육 시간이 경과하면 완료 버튼이 활성화됩니다.
+          </p>
+        </div>
+      </div>
+    </div>
+  </main>
+</div>
+
+<!-- Certificate print area -->
+<div id="certPrintArea" class="print-only"></div>
+
+<script src="/js/common.js"></script>
+<script>
+initPage(['worker']);
+
+const user = getUser();
+let contentId = null;
+let timerInterval = null;
+
+async function init() {
+  // Check if already done
+  const status = await api('/api/orientation/status');
+  if (status?.done) {
+    document.getElementById('eduSection').style.display = 'none';
+    document.getElementById('alreadyDone').classList.remove('hidden');
+    document.getElementById('oriDoneDate').textContent =
+      '이수일: ' + fmtDateTime(status.orientation?.completed_at);
+    return;
+  }
+
+  // Load orientation content
+  const data = await api('/api/education?type=orientation');
+  const contents = data?.contents || [];
+  if (!contents.length) {
+    document.getElementById('noContent').style.display = 'block';
+    return;
+  }
+
+  const content = contents[0]; // Use first active orientation content
+  contentId = content.id;
+  document.getElementById('contentSection').style.display = 'block';
+  document.getElementById('eduTitle').textContent = content.title;
+  document.getElementById('eduDuration').textContent = `교육 시간: ${content.duration_minutes}분`;
+  document.getElementById('eduContent').textContent = content.content;
+
+  startTimer(content.duration_minutes * 60);
+}
+
+function startTimer(totalSeconds) {
+  let remaining = totalSeconds;
+  const ring = document.getElementById('timerRing');
+  const display = document.getElementById('timerDisplay');
+  ring.classList.add('running');
+
+  function tick() {
+    const m = Math.floor(remaining / 60);
+    const s = remaining % 60;
+    display.textContent = `${String(m).padStart(2,'0')}:${String(s).padStart(2,'0')}`;
+    if (remaining <= 0) {
+      clearInterval(timerInterval);
+      ring.classList.remove('running');
+      ring.classList.add('done');
+      display.textContent = '완료!';
+      document.getElementById('completeBtn').disabled = false;
+      document.getElementById('completeHint').textContent = '아래 버튼을 눌러 교육 이수를 완료하세요.';
+    }
+    remaining--;
+  }
+
+  tick();
+  timerInterval = setInterval(tick, 1000);
+}
+
+async function completeEducation() {
+  const btn = document.getElementById('completeBtn');
+  btn.disabled = true;
+  btn.innerHTML = '<span class="spinner"></span> 처리 중...';
+
+  const res = await apiPost('/api/orientation/complete', { content_id: contentId });
+  if (res?.error) {
+    showAlert('alertBox', res.error, 'danger');
+    btn.disabled = false;
+    btn.innerHTML = '📝 교육 이수 완료';
+    return;
+  }
+
+  document.getElementById('eduSection').style.display = 'none';
+  document.getElementById('alreadyDone').classList.remove('hidden');
+  document.getElementById('oriDoneDate').textContent = '이수일: ' + new Date().toLocaleString('ko-KR');
+}
+
+async function completeWithoutContent() {
+  if (!confirmAction('신규 교육 이수 처리 하시겠습니까?')) return;
+  const res = await apiPost('/api/orientation/complete', {});
+  if (res?.error) { alert(res.error); return; }
+  document.getElementById('eduSection').style.display = 'none';
+  document.getElementById('alreadyDone').classList.remove('hidden');
+  document.getElementById('oriDoneDate').textContent = '이수일: ' + new Date().toLocaleString('ko-KR');
+}
+
+async function printCertificate() {
+  await apiPost('/api/orientation/print', {});
+
+  const data = await api(`/api/reports/worker/${user.userId}`);
+  const w = data?.worker || {};
+  const ori = data?.orientation;
+  const now = new Date().toLocaleDateString('ko-KR');
+
+  document.getElementById('certPrintArea').innerHTML = `
+    <div class="certificate">
+      <div style="font-size:1.1rem;font-weight:700;margin-bottom:2rem">TBM 교육 관리 시스템</div>
+      <h1>교 육 이 수 증</h1>
+      <div class="cert-name">${escHtml(user.name)}</div>
+      <div class="cert-body">
+        <p>소속: ${escHtml(w.department||'-')}</p>
+        <p>입사일: ${w.hire_date||'-'}</p>
+        <p>신규 교육 이수일: ${fmtDate(ori?.completed_at)}</p>
+        <p>누적 TBM 교육 시간: ${data?.totalMinutes||0}분</p>
+        <br>
+        <p>위 사람은 당사의 TBM(Tool Box Meeting) 안전 교육 및<br>신규 입사자 교육을 성실히 이수하였음을 증명합니다.</p>
+      </div>
+      <div style="font-size:1rem;margin-top:2rem">발급일: ${now}</div>
+      <div class="cert-sig">
+        <p style="margin-top:3rem;border-top:1px solid #333;padding-top:1rem;display:inline-block;min-width:200px">관리자 (서명)</p>
+      </div>
+    </div>`;
+  window.print();
+}
+
+init();
+</script>
+</body>
+</html>

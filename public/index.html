@@ -1,120 +1,88 @@
 <!DOCTYPE html>
 <html lang="ko">
 <head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>엑셀 파일 업로드 - Google Sheets 연동</title>
-  <link rel="stylesheet" href="style.css">
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>TBM 교육 관리 시스템 - 로그인</title>
+<link rel="stylesheet" href="/css/style.css">
+<style>
+  .login-logo { font-size: 2.5rem; text-align: center; margin-bottom: .5rem; }
+  .divider { text-align:center; color:var(--gray-400); font-size:.8rem; margin: 1.5rem 0; position:relative; }
+  .divider::before,.divider::after { content:''; position:absolute; top:50%; width:40%; height:1px; background:var(--gray-200); }
+  .divider::before { left:0; } .divider::after { right:0; }
+</style>
 </head>
 <body>
-  <div class="container">
-    <header>
-      <h1>📊 출퇴근 관리 시스템</h1>
-      <p>엑셀 파일을 업로드하여 Google Sheets에 자동으로 저장합니다</p>
-    </header>
+<div class="login-bg">
+  <div class="login-card">
+    <div class="login-logo">🦺</div>
+    <h1>TBM 교육 관리 시스템</h1>
+    <p class="subtitle">안전 교육 이수 관리 플랫폼</p>
 
-    <main>
-      <!-- 업로드 영역 -->
-      <div class="upload-section">
-        <div class="upload-box" id="uploadBox">
-          <div class="upload-icon">📁</div>
-          <h2>엑셀 파일 업로드</h2>
-          <p>파일을 드래그 앤 드롭하거나 클릭하여 선택하세요</p>
-          <p class="file-format">지원 형식: .xlsx, .xls</p>
+    <div id="alertBox" class="alert alert-danger hidden"></div>
 
-          <input
-            type="file"
-            id="fileInput"
-            accept=".xlsx,.xls"
-            style="display: none;"
-          >
-
-          <button class="upload-btn" id="selectFileBtn">파일 선택</button>
-        </div>
-
-        <!-- 선택된 파일 정보 -->
-        <div class="file-info" id="fileInfo" style="display: none;">
-          <div class="file-details">
-            <span class="file-icon">📄</span>
-            <div class="file-text">
-              <div class="file-name" id="fileName"></div>
-              <div class="file-size" id="fileSize"></div>
-            </div>
-            <button class="remove-btn" id="removeFileBtn">✕</button>
-          </div>
-          <button class="submit-btn" id="uploadBtn">업로드 시작</button>
-        </div>
+    <form id="loginForm">
+      <div class="form-group">
+        <label for="username">아이디</label>
+        <input class="form-control" type="text" id="username" placeholder="아이디를 입력하세요" autocomplete="username" required>
       </div>
-
-      <!-- 진행 상황 -->
-      <div class="progress-section" id="progressSection" style="display: none;">
-        <div class="progress-bar">
-          <div class="progress-fill" id="progressFill"></div>
-        </div>
-        <p class="progress-text" id="progressText">업로드 중...</p>
+      <div class="form-group">
+        <label for="password">비밀번호</label>
+        <input class="form-control" type="password" id="password" placeholder="비밀번호를 입력하세요" autocomplete="current-password" required>
       </div>
+      <button type="submit" class="btn btn-primary btn-block btn-lg" id="loginBtn">로그인</button>
+    </form>
 
-      <!-- 결과 메시지 -->
-      <div class="message" id="message" style="display: none;"></div>
-
-      <!-- Google Sheets 링크 -->
-      <div class="sheets-link">
-        <a
-          href="https://docs.google.com/spreadsheets/d/19_pFe2FVKot0bRo_x5hraddMe0z_UZjgf0iVf1YydJ8/edit"
-          target="_blank"
-          class="link-btn"
-        >
-          📊 Google Sheets에서 보기
-        </a>
-      </div>
-
-      <!-- 데이터 형식 안내 -->
-      <div class="info-section">
-        <h3>📋 엑셀 파일 형식 안내</h3>
-        <div class="table-wrapper">
-          <table class="format-table">
-            <thead>
-              <tr>
-                <th>근무일</th>
-                <th>이름</th>
-                <th>휴대폰번호</th>
-                <th>출근시간</th>
-                <th>퇴근시간</th>
-              </tr>
-            </thead>
-            <tbody>
-              <tr>
-                <td>2024-01-15</td>
-                <td>홍길동</td>
-                <td>010-1234-5678</td>
-                <td>09:00</td>
-                <td>18:00</td>
-              </tr>
-              <tr>
-                <td>2024-01-15</td>
-                <td>김철수</td>
-                <td>010-9876-5432</td>
-                <td>09:30</td>
-                <td>18:30</td>
-              </tr>
-            </tbody>
-          </table>
-        </div>
-        <ul class="info-list">
-          <li>첫 번째 행은 헤더로 간주됩니다</li>
-          <li>근무일은 YYYY-MM-DD 형식을 권장합니다</li>
-          <li>휴대폰번호는 끝 4자리만 자동 추출됩니다</li>
-          <li>시간은 HH:MM 형식으로 입력하세요</li>
-          <li>업로드한 데이터는 자동으로 정렬되어 누적됩니다</li>
-        </ul>
-      </div>
-    </main>
-
-    <footer>
-      <p>Made with ❤️ for attendance management</p>
-    </footer>
+    <div class="divider">안전 제일</div>
+    <p style="text-align:center;font-size:.8rem;color:var(--gray-400)">© 2026 TBM 교육 관리 시스템</p>
   </div>
+</div>
+<script>
+const alertBox = document.getElementById('alertBox');
+const btn = document.getElementById('loginBtn');
 
-  <script src="script.js"></script>
+function showError(msg) {
+  alertBox.textContent = msg;
+  alertBox.className = 'alert alert-danger';
+}
+
+document.getElementById('loginForm').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  alertBox.className = 'alert hidden';
+  btn.disabled = true;
+  btn.innerHTML = '<span class="spinner"></span> 로그인 중...';
+  try {
+    const res = await fetch('/api/auth/login', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        username: document.getElementById('username').value.trim(),
+        password: document.getElementById('password').value
+      })
+    });
+    const data = await res.json();
+    if (!res.ok) return showError(data.error || '로그인 실패');
+    localStorage.setItem('user', JSON.stringify(data.user));
+    if (data.user.role === 'worker') {
+      location.href = data.orientationDone ? '/worker/' : '/worker/orientation.html';
+    } else {
+      location.href = '/admin/';
+    }
+  } catch { showError('서버 연결 오류가 발생했습니다.'); }
+  finally { btn.disabled = false; btn.innerHTML = '로그인'; }
+});
+
+// Auto-redirect if already logged in
+(async () => {
+  try {
+    const r = await fetch('/api/auth/me');
+    if (r.ok) {
+      const d = await r.json();
+      localStorage.setItem('user', JSON.stringify(d.user));
+      location.href = d.user.role === 'worker' ? '/worker/' : '/admin/';
+    }
+  } catch {}
+})();
+</script>
 </body>
 </html>

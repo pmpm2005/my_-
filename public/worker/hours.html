@@ -1,0 +1,131 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>교육 이력 - TBM 교육 관리</title>
+<link rel="stylesheet" href="/css/style.css">
+<style>
+.certificate {
+  border: 3px double #333;
+  padding: 48px 40px;
+  text-align: center;
+  max-width: 680px;
+  margin: 0 auto;
+  font-family: '맑은 고딕', serif;
+}
+.certificate h1 { font-size: 2rem; font-weight: 700; margin-bottom: 1.5rem; }
+.certificate .cert-name { font-size: 2.5rem; font-weight: 700; border-bottom: 2px solid #333; padding-bottom: .5rem; margin: 1.5rem 0; }
+.certificate .cert-body { font-size: 1rem; line-height: 2; text-align: left; margin: 1.5rem 0; }
+</style>
+</head>
+<body>
+<div class="layout">
+  <aside class="sidebar" id="sidebar">
+    <div class="sidebar-logo"><h2>🦺 TBM 교육 관리</h2><div class="version">안전 교육 이수 관리 시스템</div></div>
+    <div class="sidebar-user"><div class="name" id="sidebarName">-</div><span class="role-badge" id="sidebarRole">-</span></div>
+    <nav id="sidebarNav"></nav>
+    <div class="sidebar-footer"><button class="btn btn-secondary btn-block" onclick="logout()">🚪 로그아웃</button></div>
+  </aside>
+
+  <main class="main-content">
+    <div class="page-header">
+      <div><h1>⏱️ 나의 교육 이력</h1><p>전체 교육 이수 기록을 확인하세요</p></div>
+      <button class="btn btn-primary no-print" onclick="printCertificate()">🖨️ 이수증 출력</button>
+    </div>
+
+    <div class="stats-grid" style="grid-template-columns:repeat(3,1fr)">
+      <div class="stat-card"><div class="stat-icon blue">📊</div><div><div class="stat-value" id="statTotal">-</div><div class="stat-label">총 교육 시간(분)</div></div></div>
+      <div class="stat-card"><div class="stat-icon green">📋</div><div><div class="stat-value" id="statCount">-</div><div class="stat-label">총 이수 횟수</div></div></div>
+      <div class="stat-card"><div class="stat-icon orange">🎓</div><div><div class="stat-value" id="statOri">-</div><div class="stat-label">신규 교육</div></div></div>
+    </div>
+
+    <div class="card">
+      <div class="card-header">
+        <h3 class="card-title">교육 이력 상세</h3>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>날짜</th><th>교육명</th><th>장소</th><th>시간</th><th>상태</th><th>완료 시각</th></tr></thead>
+          <tbody id="hoursTable"><tr><td colspan="6"><div class="empty-state"><div class="icon">⏳</div></div></td></tr></tbody>
+        </table>
+      </div>
+    </div>
+  </main>
+</div>
+
+<!-- Certificate Print Area -->
+<div id="certPrintArea" class="print-only"></div>
+
+<script src="/js/common.js"></script>
+<script>
+initPage(['worker']);
+const user = getUser();
+
+async function loadHours() {
+  const data = await api('/api/worker/hours');
+  const records = data?.records || [];
+  const totalMinutes = data?.totalMinutes || 0;
+  const completed = records.filter(r => r.status === 'completed');
+
+  document.getElementById('statTotal').textContent = totalMinutes;
+  document.getElementById('statCount').textContent = completed.length + '회';
+
+  const oriData = await api('/api/orientation/status');
+  document.getElementById('statOri').textContent = oriData?.done ? '완료' : '미이수';
+
+  const tbody = document.getElementById('hoursTable');
+  if (!records.length) {
+    tbody.innerHTML = '<tr><td colspan="6"><div class="empty-state"><div class="icon">📋</div><p>교육 이력이 없습니다</p></div></td></tr>';
+    return;
+  }
+  tbody.innerHTML = records.map(r => `
+    <tr>
+      <td>${r.session_date}</td>
+      <td>${escHtml(r.content_title)||'TBM 교육'}</td>
+      <td>${escHtml(r.location)||'-'}</td>
+      <td>${r.duration_minutes||10}분</td>
+      <td><span class="badge ${r.status==='completed'?'badge-green':'badge-gray'}">${r.status==='completed'?'완료':'미완료'}</span></td>
+      <td>${fmtDateTime(r.completed_at)}</td>
+    </tr>`).join('');
+}
+
+async function printCertificate() {
+  const oriData = await api('/api/orientation/status');
+  if (!oriData?.done) {
+    alert('신규 교육 이수가 완료되어야 이수증을 발급할 수 있습니다.');
+    return;
+  }
+
+  await apiPost('/api/orientation/print', {});
+
+  const data = await api(`/api/reports/worker/${user.userId}`);
+  const w = data?.worker || {};
+  const ori = data?.orientation;
+  const now = new Date().toLocaleDateString('ko-KR');
+
+  document.getElementById('certPrintArea').innerHTML = `
+    <div class="certificate">
+      <div style="font-size:1.1rem;font-weight:700;margin-bottom:2rem">TBM 교육 관리 시스템</div>
+      <h1>교 육 이 수 증</h1>
+      <div class="cert-name">${escHtml(user.name)}</div>
+      <div class="cert-body">
+        <p>소속: ${escHtml(w.department||'-')}</p>
+        <p>입사일: ${w.hire_date||'-'}</p>
+        <p>신규 교육 이수일: ${fmtDate(ori?.completed_at)}</p>
+        <p>누적 TBM 교육 시간: ${data?.totalMinutes||0}분</p>
+        <br>
+        <p>위 사람은 당사의 TBM(Tool Box Meeting) 안전 교육 및<br>신규 입사자 교육을 성실히 이수하였음을 증명합니다.</p>
+      </div>
+      <div style="font-size:1rem;margin-top:2rem">발급일: ${now}</div>
+      <div class="cert-sig" style="margin-top:3rem">
+        <p style="border-top:1px solid #333;padding-top:1rem;display:inline-block;min-width:200px">관리자 (서명)</p>
+      </div>
+    </div>`;
+  window.print();
+}
+
+loadHours();
+</script>
+</body>
+</html>

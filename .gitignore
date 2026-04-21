@@ -6,3 +6,6 @@ uploads/
 *.xls
 *.xlsx
 .DS_Store
+*.db
+*.db-shm
+*.db-wal

@@ -1,0 +1,237 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>오늘의 TBM - TBM 교육 관리</title>
+<link rel="stylesheet" href="/css/style.css">
+</head>
+<body>
+<div class="layout">
+  <aside class="sidebar" id="sidebar">
+    <div class="sidebar-logo"><h2>🦺 TBM 교육 관리</h2><div class="version">안전 교육 이수 관리 시스템</div></div>
+    <div class="sidebar-user"><div class="name" id="sidebarName">-</div><span class="role-badge" id="sidebarRole">-</span></div>
+    <nav id="sidebarNav"></nav>
+    <div class="sidebar-footer"><button class="btn btn-secondary btn-block" onclick="logout()">🚪 로그아웃</button></div>
+  </aside>
+
+  <main class="main-content">
+    <div class="page-header">
+      <div><h1>📋 오늘의 TBM</h1><p id="todayDate"></p></div>
+      <button class="btn btn-outline btn-sm" onclick="loadSessions()">🔄 새로고침</button>
+    </div>
+
+    <div id="alertBox" class="alert hidden"></div>
+
+    <!-- Session List -->
+    <div id="sessionList">
+      <div class="empty-state"><div class="icon">⏳</div><p>로딩 중...</p></div>
+    </div>
+
+    <!-- Active Session View -->
+    <div id="sessionView" style="display:none">
+      <div class="card">
+        <div class="card-header">
+          <div>
+            <h3 class="card-title" id="svTitle">TBM 교육</h3>
+            <p style="color:var(--gray-600);font-size:.875rem" id="svInfo"></p>
+          </div>
+          <button class="btn btn-secondary btn-sm" onclick="backToList()">← 목록</button>
+        </div>
+
+        <div style="display:flex;flex-direction:column;align-items:center;padding:1rem 0">
+          <div class="timer-ring" id="timerRing">
+            <span id="timerDisplay">10:00</span>
+            <span class="timer-label">남은 시간</span>
+          </div>
+          <button class="btn btn-success btn-sm" id="startBtn" onclick="startTimer()" style="margin-top:1rem">
+            ▶ 교육 시작
+          </button>
+        </div>
+
+        <div id="contentArea" style="
+          background:var(--gray-50);
+          border-radius:8px;
+          padding:1.5rem;
+          white-space:pre-wrap;
+          line-height:1.8;
+          font-size:.95rem;
+          max-height:350px;
+          overflow-y:auto;
+          border:1px solid var(--gray-200);
+          margin-bottom:1.5rem;
+        "></div>
+
+        <div style="text-align:center">
+          <div id="alreadyDoneMsg" class="alert alert-success hidden">
+            ✅ 오늘 이미 교육을 완료하셨습니다!
+          </div>
+          <button class="btn btn-primary btn-lg" id="completeBtn" disabled onclick="completeTBM()">
+            ✅ 교육 이수 완료
+          </button>
+          <p id="completeHint" style="margin-top:.75rem;color:var(--gray-600);font-size:.875rem">
+            '교육 시작' 버튼을 누른 후 타이머가 완료되면 완료 버튼이 활성화됩니다.
+          </p>
+        </div>
+      </div>
+    </div>
+  </main>
+</div>
+
+<script src="/js/common.js"></script>
+<script>
+initPage(['worker']);
+
+let sessions = [];
+let currentSession = null;
+let timerInterval = null;
+
+document.getElementById('todayDate').textContent =
+  new Date().toLocaleDateString('ko-KR', {year:'numeric',month:'long',day:'numeric',weekday:'short'});
+
+async function loadSessions() {
+  document.getElementById('sessionList').innerHTML = '<div class="empty-state"><div class="icon">⏳</div><p>로딩 중...</p></div>';
+  const data = await api('/api/sessions/today');
+  sessions = data?.sessions || [];
+  renderSessionList();
+}
+
+function renderSessionList() {
+  const el = document.getElementById('sessionList');
+  if (!sessions.length) {
+    el.innerHTML = `<div class="card"><div class="empty-state">
+      <div class="icon">😴</div>
+      <p>오늘 등록된 TBM 세션이 없습니다.</p>
+      <p style="font-size:.8rem;margin-top:.5rem">관리감독자가 세션을 생성하면 나타납니다.</p>
+    </div></div>`;
+    return;
+  }
+
+  el.innerHTML = sessions.map(s => {
+    const done = s.myStatus === 'completed';
+    const attending = s.myStatus === 'incomplete';
+    return `<div class="card" style="cursor:${done?'default':'pointer'}" onclick="${done?'void 0':`openSession(${s.id})`}">
+      <div style="display:flex;justify-content:space-between;align-items:flex-start">
+        <div>
+          <div style="font-weight:700;font-size:1.05rem">${escHtml(s.content_title)||'TBM 교육'}</div>
+          <div style="color:var(--gray-600);font-size:.85rem;margin-top:.25rem">
+            📍 ${escHtml(s.location)||'장소 미정'} &nbsp;|&nbsp; 진행자: ${escHtml(s.supervisor_name)||'-'}
+            &nbsp;|&nbsp; ${s.duration_minutes||10}분
+          </div>
+        </div>
+        <div>
+          ${done
+            ? '<span class="badge badge-green">✅ 이수 완료</span>'
+            : attending
+            ? '<span class="badge badge-blue">진행 중</span>'
+            : '<span class="badge badge-orange">참석 대기</span>'}
+        </div>
+      </div>
+      ${done ? '' : `<div style="margin-top:1rem"><button class="btn btn-primary btn-sm">교육 참석 →</button></div>`}
+    </div>`;
+  }).join('');
+}
+
+function openSession(id) {
+  currentSession = sessions.find(s => s.id === id);
+  if (!currentSession) return;
+
+  document.getElementById('sessionList').style.display = 'none';
+  document.getElementById('sessionView').style.display = 'block';
+
+  document.getElementById('svTitle').textContent = currentSession.content_title || 'TBM 교육';
+  document.getElementById('svInfo').textContent =
+    `📍 ${currentSession.location||'장소 미정'} | 진행자: ${currentSession.supervisor_name||'-'} | ${currentSession.duration_minutes||10}분`;
+
+  document.getElementById('contentArea').textContent = currentSession.content || '교육 내용이 등록되지 않았습니다.';
+  document.getElementById('timerDisplay').textContent = formatTime((currentSession.duration_minutes||10) * 60);
+  document.getElementById('timerRing').className = 'timer-ring';
+  document.getElementById('completeBtn').disabled = true;
+  document.getElementById('startBtn').disabled = false;
+  document.getElementById('startBtn').innerHTML = '▶ 교육 시작';
+  document.getElementById('completeHint').textContent = "'교육 시작' 버튼을 누른 후 타이머가 완료되면 완료 버튼이 활성화됩니다.";
+  document.getElementById('alreadyDoneMsg').classList.add('hidden');
+
+  if (timerInterval) clearInterval(timerInterval);
+
+  // If already completed today
+  if (currentSession.myStatus === 'completed') {
+    document.getElementById('alreadyDoneMsg').classList.remove('hidden');
+    document.getElementById('completeBtn').disabled = true;
+    document.getElementById('startBtn').disabled = true;
+    document.getElementById('timerRing').classList.add('done');
+    document.getElementById('timerDisplay').textContent = '완료!';
+  }
+}
+
+function backToList() {
+  if (timerInterval) clearInterval(timerInterval);
+  document.getElementById('sessionView').style.display = 'none';
+  document.getElementById('sessionList').style.display = 'block';
+}
+
+function formatTime(sec) {
+  const m = Math.floor(sec / 60);
+  const s = sec % 60;
+  return `${String(m).padStart(2,'0')}:${String(s).padStart(2,'0')}`;
+}
+
+function startTimer() {
+  if (!currentSession) return;
+  document.getElementById('startBtn').disabled = true;
+  document.getElementById('startBtn').innerHTML = '▶ 진행 중...';
+
+  // Register attendance start
+  apiPost(`/api/sessions/${currentSession.id}/attend`, {});
+
+  const totalSeconds = (currentSession.duration_minutes || 10) * 60;
+  let remaining = totalSeconds;
+  const ring = document.getElementById('timerRing');
+  const display = document.getElementById('timerDisplay');
+  ring.classList.add('running');
+
+  function tick() {
+    display.textContent = formatTime(remaining);
+    if (remaining <= 0) {
+      clearInterval(timerInterval);
+      ring.classList.remove('running');
+      ring.classList.add('done');
+      display.textContent = '완료!';
+      document.getElementById('completeBtn').disabled = false;
+      document.getElementById('completeHint').textContent = '아래 버튼을 눌러 교육 이수를 확정하세요.';
+      return;
+    }
+    remaining--;
+  }
+
+  tick();
+  timerInterval = setInterval(tick, 1000);
+}
+
+async function completeTBM() {
+  const btn = document.getElementById('completeBtn');
+  btn.disabled = true;
+  btn.innerHTML = '<span class="spinner"></span> 처리 중...';
+
+  const res = await apiPost(`/api/sessions/${currentSession.id}/complete`, {});
+  if (res?.error) {
+    showAlert('alertBox', res.error, 'danger');
+    btn.disabled = false;
+    btn.innerHTML = '✅ 교육 이수 완료';
+    return;
+  }
+
+  showAlert('alertBox', `TBM 교육 이수가 완료되었습니다! (${res.duration}분)`, 'success');
+  // Update local state
+  const s = sessions.find(x => x.id === currentSession.id);
+  if (s) s.myStatus = 'completed';
+  document.getElementById('alreadyDoneMsg').classList.remove('hidden');
+  btn.style.display = 'none';
+
+  setTimeout(() => backToList(), 2000);
+}
+
+loadSessions();
+</script>
+</body>
+</html>

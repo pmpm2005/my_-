@@ -1,0 +1,366 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>TBM 세션 관리 - TBM 교육 관리</title>
+<link rel="stylesheet" href="/css/style.css">
+</head>
+<body>
+<div class="layout">
+  <aside class="sidebar" id="sidebar">
+    <div class="sidebar-logo"><h2>🦺 TBM 교육 관리</h2><div class="version">안전 교육 이수 관리 시스템</div></div>
+    <div class="sidebar-user"><div class="name" id="sidebarName">-</div><span class="role-badge" id="sidebarRole">-</span></div>
+    <nav id="sidebarNav"></nav>
+    <div class="sidebar-footer"><button class="btn btn-secondary btn-block" onclick="logout()">🚪 로그아웃</button></div>
+  </aside>
+
+  <main class="main-content">
+    <div class="page-header">
+      <div><h1>📋 TBM 세션 관리</h1><p>TBM 교육 세션 생성, 출석 관리, 보고서 작성</p></div>
+      <button class="btn btn-primary" onclick="openCreateModal()">+ 세션 생성</button>
+    </div>
+
+    <div id="alertBox" class="alert hidden"></div>
+
+    <div class="card">
+      <div class="search-bar">
+        <div class="form-group"><label>날짜</label><input class="form-control" type="date" id="filterDate"></div>
+        <div class="form-group"><label>상태</label>
+          <select class="form-control" id="filterStatus">
+            <option value="">전체</option>
+            <option value="open">진행중</option>
+            <option value="closed">완료</option>
+          </select>
+        </div>
+        <button class="btn btn-secondary" onclick="loadSessions()">🔍 검색</button>
+        <button class="btn btn-outline" onclick="clearFilter()">초기화</button>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>날짜</th><th>진행자</th><th>장소</th><th>교육 내용</th><th>출석</th><th>보고서</th><th>상태</th><th>작업</th></tr></thead>
+          <tbody id="sessionTable"><tr><td colspan="8"><div class="empty-state"><div class="icon">⏳</div><p>로딩 중...</p></div></td></tr></tbody>
+        </table>
+      </div>
+    </div>
+  </main>
+</div>
+
+<!-- Create Session Modal -->
+<div class="modal-overlay hidden" id="createModal">
+  <div class="modal">
+    <div class="modal-header"><h3>TBM 세션 생성</h3><button class="modal-close" onclick="closeModal('createModal')">✕</button></div>
+    <div class="modal-body">
+      <div id="createAlert" class="alert hidden"></div>
+      <div class="form-group"><label>교육 날짜 *</label><input class="form-control" type="date" id="cDate"></div>
+      <div class="form-group"><label>교육 내용</label>
+        <select class="form-control" id="cContent">
+          <option value="">선택 안 함</option>
+        </select>
+      </div>
+      <div class="form-group"><label>장소</label><input class="form-control" id="cLocation" placeholder="예: 1호 현장 조회대"></div>
+    </div>
+    <div class="modal-footer">
+      <button class="btn btn-secondary" onclick="closeModal('createModal')">취소</button>
+      <button class="btn btn-primary" onclick="createSession()">생성</button>
+    </div>
+  </div>
+</div>
+
+<!-- Session Detail Modal -->
+<div class="modal-overlay hidden" id="detailModal">
+  <div class="modal" style="max-width:700px">
+    <div class="modal-header">
+      <h3 id="detailTitle">세션 상세</h3>
+      <button class="modal-close" onclick="closeModal('detailModal')">✕</button>
+    </div>
+    <div class="modal-body">
+      <div id="detailAlert" class="alert hidden"></div>
+
+      <div class="tabs">
+        <button class="tab-btn active" data-tab="dtAttend">출석 관리</button>
+        <button class="tab-btn" data-tab="dtReport">보고서</button>
+        <button class="tab-btn" data-tab="dtPhotos">사진</button>
+      </div>
+
+      <!-- Attendance Tab -->
+      <div id="dtAttend" class="tab-content active">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:.75rem">
+          <strong>근로자 출석 처리</strong>
+          <button class="btn btn-success btn-sm" onclick="markAllAttendance()">전원 출석 처리</button>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th><input type="checkbox" id="checkAll" onclick="toggleAll()"></th><th>이름</th><th>부서</th><th>상태</th></tr></thead>
+            <tbody id="attendTable"></tbody>
+          </table>
+        </div>
+        <div style="margin-top:.75rem;display:flex;gap:.5rem">
+          <button class="btn btn-primary btn-sm" onclick="markSelectedAttendance()">선택 출석 처리</button>
+          <button class="btn btn-success btn-sm" onclick="markSelectedComplete()">선택 이수 완료</button>
+        </div>
+      </div>
+
+      <!-- Report Tab -->
+      <div id="dtReport" class="tab-content">
+        <div class="form-group">
+          <label>보고서 내용</label>
+          <textarea class="form-control" id="reportText" style="min-height:150px" placeholder="오늘 TBM 교육 내용, 특이사항, 참석자 현황 등을 작성하세요."></textarea>
+        </div>
+        <div style="display:flex;gap:.5rem;align-items:center">
+          <button class="btn btn-primary" onclick="saveReport()">보고서 저장</button>
+          <button class="btn btn-warning" onclick="closeSession()">세션 종료</button>
+        </div>
+      </div>
+
+      <!-- Photos Tab -->
+      <div id="dtPhotos" class="tab-content">
+        <div style="margin-bottom:1rem">
+          <label class="btn btn-outline" style="cursor:pointer">
+            📷 사진 추가
+            <input type="file" accept="image/*" id="photoInput" onchange="uploadPhoto()" style="display:none" multiple>
+          </label>
+          <span id="photoUploadStatus" style="margin-left:.75rem;font-size:.85rem;color:var(--gray-600)"></span>
+        </div>
+        <div class="photo-grid" id="photoGrid"></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script src="/js/common.js"></script>
+<script>
+initPage(['admin', 'supervisor']);
+initTabs('#detailModal');
+
+let currentSessionId = null;
+let allWorkers = [];
+let contents = [];
+
+async function init() {
+  const [wRes, cRes] = await Promise.all([api('/api/workers?role=worker&active=1'), api('/api/education?type=tbm')]);
+  allWorkers = wRes?.workers || [];
+  contents = cRes?.contents || [];
+  const sel = document.getElementById('cContent');
+  sel.innerHTML = '<option value="">선택 안 함</option>' +
+    contents.map(c => `<option value="${c.id}">${escHtml(c.title)} (${c.duration_minutes}분)</option>`).join('');
+  document.getElementById('cDate').value = new Date().toISOString().slice(0,10);
+  loadSessions();
+}
+
+async function loadSessions() {
+  const date = document.getElementById('filterDate').value;
+  const status = document.getElementById('filterStatus').value;
+  let url = '/api/sessions?';
+  if (date) url += `date=${date}&`;
+  if (status) url += `status=${status}`;
+  const data = await api(url);
+  const sessions = data?.sessions || [];
+  const tbody = document.getElementById('sessionTable');
+  if (!sessions.length) {
+    tbody.innerHTML = '<tr><td colspan="8"><div class="empty-state"><div class="icon">📋</div><p>세션이 없습니다</p></div></td></tr>';
+    return;
+  }
+  tbody.innerHTML = sessions.map(s => `
+    <tr>
+      <td>${s.session_date}</td>
+      <td>${escHtml(s.supervisor_name)||'-'}</td>
+      <td>${escHtml(s.location)||'-'}</td>
+      <td>${escHtml(s.content_title)||'-'}</td>
+      <td>${s.attendee_count||0}명</td>
+      <td><span class="badge ${s.report_text?'badge-green':'badge-gray'}">${s.report_text?'작성됨':'미작성'}</span></td>
+      <td><span class="badge ${s.status==='open'?'badge-blue':'badge-gray'}">${s.status==='open'?'진행중':'완료'}</span></td>
+      <td>
+        <button class="btn btn-sm btn-primary" onclick="openDetail(${s.id})">관리</button>
+      </td>
+    </tr>`).join('');
+}
+
+function clearFilter() {
+  document.getElementById('filterDate').value = '';
+  document.getElementById('filterStatus').value = '';
+  loadSessions();
+}
+
+function openCreateModal() {
+  document.getElementById('createAlert').className = 'alert hidden';
+  document.getElementById('createModal').classList.remove('hidden');
+}
+
+function closeModal(id) {
+  document.getElementById(id).classList.add('hidden');
+}
+
+async function createSession() {
+  const body = {
+    session_date: document.getElementById('cDate').value,
+    content_id: document.getElementById('cContent').value || null,
+    location: document.getElementById('cLocation').value.trim()
+  };
+  if (!body.session_date) {
+    const el = document.getElementById('createAlert');
+    el.textContent = '날짜를 선택하세요.';
+    el.className = 'alert alert-danger';
+    return;
+  }
+  const res = await apiPost('/api/sessions', body);
+  if (res?.error) {
+    const el = document.getElementById('createAlert');
+    el.textContent = res.error;
+    el.className = 'alert alert-danger';
+    return;
+  }
+  closeModal('createModal');
+  showAlert('alertBox', 'TBM 세션이 생성되었습니다.', 'success');
+  loadSessions();
+  // Open the newly created session
+  if (res?.id) openDetail(res.id);
+}
+
+async function openDetail(sessionId) {
+  currentSessionId = sessionId;
+  initTabs('#detailModal');
+  document.getElementById('detailAlert').className = 'alert hidden';
+  document.getElementById('detailModal').classList.remove('hidden');
+
+  const data = await api(`/api/sessions/${sessionId}`);
+  if (!data?.session) return;
+
+  const s = data.session;
+  document.getElementById('detailTitle').textContent = `세션 상세 - ${s.session_date} (${s.location||'장소 미정'})`;
+  document.getElementById('reportText').value = s.report_text || '';
+
+  // Attendees
+  const attendeeIds = new Set((data.attendees||[]).map(a => a.worker_id));
+  const completedIds = new Set((data.attendees||[]).filter(a=>a.status==='completed').map(a=>a.worker_id));
+  const tbody = document.getElementById('attendTable');
+  tbody.innerHTML = allWorkers.map(w => `
+    <tr>
+      <td><input type="checkbox" class="worker-check" value="${w.id}" ${attendeeIds.has(w.id)?'checked':''}></td>
+      <td>${escHtml(w.name)}</td>
+      <td>${escHtml(w.department)||'-'}</td>
+      <td><span class="badge ${completedIds.has(w.id)?'badge-green':attendeeIds.has(w.id)?'badge-blue':'badge-gray'}">
+        ${completedIds.has(w.id)?'이수 완료':attendeeIds.has(w.id)?'출석':'미출석'}
+      </span></td>
+    </tr>`).join('');
+
+  // Photos
+  renderPhotos(data.photos||[]);
+}
+
+function toggleAll() {
+  const checked = document.getElementById('checkAll').checked;
+  document.querySelectorAll('.worker-check').forEach(c => c.checked = checked);
+}
+
+function getCheckedIds() {
+  return [...document.querySelectorAll('.worker-check:checked')].map(c => parseInt(c.value));
+}
+
+async function markAllAttendance() {
+  const ids = allWorkers.map(w => w.id);
+  const res = await apiPost(`/api/sessions/${currentSessionId}/attend`, { worker_ids: ids });
+  if (res?.error) return showDetailAlert(res.error);
+  showDetailAlert('전원 출석 처리되었습니다.', 'success');
+  openDetail(currentSessionId);
+}
+
+async function markSelectedAttendance() {
+  const ids = getCheckedIds();
+  if (!ids.length) return showDetailAlert('근로자를 선택하세요.', 'warning');
+  const res = await apiPost(`/api/sessions/${currentSessionId}/attend`, { worker_ids: ids });
+  if (res?.error) return showDetailAlert(res.error);
+  showDetailAlert('출석 처리되었습니다.', 'success');
+  openDetail(currentSessionId);
+}
+
+async function markSelectedComplete() {
+  const ids = getCheckedIds();
+  if (!ids.length) return showDetailAlert('근로자를 선택하세요.', 'warning');
+  for (const id of ids) {
+    await apiPost(`/api/sessions/${currentSessionId}/complete`, { worker_id: id });
+  }
+  showDetailAlert('이수 완료 처리되었습니다.', 'success');
+  openDetail(currentSessionId);
+}
+
+async function saveReport() {
+  const text = document.getElementById('reportText').value.trim();
+  const res = await apiPut(`/api/sessions/${currentSessionId}`, { report_text: text });
+  if (res?.error) return showDetailAlert(res.error);
+  showDetailAlert('보고서가 저장되었습니다.', 'success');
+  loadSessions();
+}
+
+async function closeSession() {
+  if (!confirmAction('세션을 종료하시겠습니까?')) return;
+  const res = await apiPut(`/api/sessions/${currentSessionId}`, { status: 'closed' });
+  if (res?.error) return showDetailAlert(res.error);
+  showDetailAlert('세션이 종료되었습니다.', 'success');
+  loadSessions();
+}
+
+async function uploadPhoto() {
+  const files = document.getElementById('photoInput').files;
+  if (!files.length) return;
+  const status = document.getElementById('photoUploadStatus');
+  status.textContent = '업로드 중...';
+  let ok = 0;
+  for (const file of files) {
+    try {
+      const base64 = await fileToBase64(file);
+      const res = await apiPost(`/api/sessions/${currentSessionId}/photo`, {
+        photo: base64,
+        original_name: file.name
+      });
+      if (!res?.error) ok++;
+    } catch {}
+  }
+  status.textContent = `${ok}개 업로드 완료`;
+  document.getElementById('photoInput').value = '';
+  setTimeout(() => { status.textContent = ''; }, 3000);
+  const data = await api(`/api/sessions/${currentSessionId}`);
+  renderPhotos(data?.photos||[]);
+}
+
+function fileToBase64(file) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = e => resolve(e.target.result);
+    reader.onerror = reject;
+    reader.readAsDataURL(file);
+  });
+}
+
+function renderPhotos(photos) {
+  const grid = document.getElementById('photoGrid');
+  if (!photos.length) {
+    grid.innerHTML = '<p style="color:var(--gray-600);font-size:.875rem">등록된 사진이 없습니다.</p>';
+    return;
+  }
+  grid.innerHTML = photos.map(p => `
+    <div class="photo-item">
+      <img src="/uploads/photos/${escHtml(p.file_path)}" alt="${escHtml(p.original_name||'사진')}">
+      <button class="photo-delete" onclick="deletePhoto(${p.id},'${p.file_path}')">✕</button>
+    </div>`).join('');
+}
+
+async function deletePhoto(photoId) {
+  if (!confirmAction('사진을 삭제하시겠습니까?')) return;
+  const res = await apiDelete(`/api/sessions/${currentSessionId}/photos/${photoId}`);
+  if (res?.error) return showDetailAlert(res.error);
+  const data = await api(`/api/sessions/${currentSessionId}`);
+  renderPhotos(data?.photos||[]);
+}
+
+function showDetailAlert(msg, type='danger') {
+  const el = document.getElementById('detailAlert');
+  el.textContent = msg;
+  el.className = `alert alert-${type}`;
+  setTimeout(() => { el.className = 'alert hidden'; }, 4000);
+}
+
+init();
+</script>
+</body>
+</html>

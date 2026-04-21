@@ -1,0 +1,185 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>교육 내용 관리 - TBM 교육 관리</title>
+<link rel="stylesheet" href="/css/style.css">
+</head>
+<body>
+<div class="layout">
+  <aside class="sidebar" id="sidebar">
+    <div class="sidebar-logo"><h2>🦺 TBM 교육 관리</h2><div class="version">안전 교육 이수 관리 시스템</div></div>
+    <div class="sidebar-user"><div class="name" id="sidebarName">-</div><span class="role-badge" id="sidebarRole">-</span></div>
+    <nav id="sidebarNav"></nav>
+    <div class="sidebar-footer"><button class="btn btn-secondary btn-block" onclick="logout()">🚪 로그아웃</button></div>
+  </aside>
+
+  <main class="main-content">
+    <div class="page-header">
+      <div><h1>📚 교육 내용 관리</h1><p>TBM 교육 및 신규 입사자 교육 콘텐츠를 관리합니다</p></div>
+      <button class="btn btn-primary" onclick="openModal()">+ 교육 내용 등록</button>
+    </div>
+
+    <div id="alertBox" class="alert hidden"></div>
+
+    <div class="tabs">
+      <button class="tab-btn active" data-tab="tabTbm">TBM 교육</button>
+      <button class="tab-btn" data-tab="tabOri">신규 교육</button>
+    </div>
+
+    <div id="tabTbm" class="tab-content active">
+      <div class="card">
+        <div id="tbmList"><div class="empty-state"><div class="icon">⏳</div><p>로딩 중...</p></div></div>
+      </div>
+    </div>
+    <div id="tabOri" class="tab-content">
+      <div class="card">
+        <div id="oriList"><div class="empty-state"><div class="icon">⏳</div><p>로딩 중...</p></div></div>
+      </div>
+    </div>
+  </main>
+</div>
+
+<!-- Modal -->
+<div class="modal-overlay hidden" id="modalOverlay">
+  <div class="modal" style="max-width:640px">
+    <div class="modal-header">
+      <h3 id="modalTitle">교육 내용 등록</h3>
+      <button class="modal-close" onclick="closeModal()">✕</button>
+    </div>
+    <div class="modal-body">
+      <div id="modalAlert" class="alert hidden"></div>
+      <input type="hidden" id="editId">
+      <div class="form-group">
+        <label>유형 *</label>
+        <select class="form-control" id="fType">
+          <option value="tbm">TBM 교육</option>
+          <option value="orientation">신규 교육</option>
+        </select>
+      </div>
+      <div class="form-group"><label>제목 *</label><input class="form-control" id="fTitle" placeholder="예: 4월 3주차 TBM - 고소작업 안전"></div>
+      <div class="form-group">
+        <label>교육 내용 *</label>
+        <textarea class="form-control" id="fContent" style="min-height:200px" placeholder="교육 내용을 입력하세요. 안전 수칙, 주의사항, 점검 내용 등을 자세히 작성해 주세요."></textarea>
+      </div>
+      <div class="form-group"><label>교육 시간 (분) *</label><input class="form-control" type="number" id="fDuration" value="10" min="1" max="480"></div>
+    </div>
+    <div class="modal-footer">
+      <button class="btn btn-secondary" onclick="closeModal()">취소</button>
+      <button class="btn btn-primary" id="saveBtn" onclick="saveContent()">저장</button>
+    </div>
+  </div>
+</div>
+
+<script src="/js/common.js"></script>
+<script>
+initPage(['admin']);
+initTabs('.main-content');
+
+let contents = [];
+
+async function loadContents() {
+  const data = await api('/api/education');
+  contents = data?.contents || [];
+  renderLists();
+}
+
+function renderLists() {
+  renderList('tbmList', contents.filter(c => c.type === 'tbm'));
+  renderList('oriList', contents.filter(c => c.type === 'orientation'));
+}
+
+function renderList(elId, items) {
+  const el = document.getElementById(elId);
+  if (!items.length) {
+    el.innerHTML = '<div class="empty-state"><div class="icon">📚</div><p>등록된 교육 내용이 없습니다</p></div>';
+    return;
+  }
+  el.innerHTML = `<div class="table-wrap"><table>
+    <thead><tr><th>제목</th><th>교육 시간</th><th>등록일</th><th>등록자</th><th>작업</th></tr></thead>
+    <tbody>${items.map(c => `
+      <tr>
+        <td><strong>${escHtml(c.title)}</strong></td>
+        <td>${c.duration_minutes}분</td>
+        <td>${fmtDate(c.created_at)}</td>
+        <td>${escHtml(c.created_by_name)||'-'}</td>
+        <td>
+          <button class="btn btn-sm btn-outline" onclick="editContent(${c.id})">수정</button>
+          <button class="btn btn-sm btn-danger" onclick="deleteContent(${c.id})" style="margin-left:.3rem">삭제</button>
+        </td>
+      </tr>`).join('')}
+    </tbody>
+  </table></div>`;
+}
+
+function openModal(type = 'tbm') {
+  document.getElementById('editId').value = '';
+  document.getElementById('fType').value = type;
+  document.getElementById('fTitle').value = '';
+  document.getElementById('fContent').value = '';
+  document.getElementById('fDuration').value = 10;
+  document.getElementById('fType').disabled = false;
+  document.getElementById('modalTitle').textContent = '교육 내용 등록';
+  document.getElementById('modalAlert').className = 'alert hidden';
+  document.getElementById('modalOverlay').classList.remove('hidden');
+}
+
+function editContent(id) {
+  const c = contents.find(x => x.id === id);
+  if (!c) return;
+  document.getElementById('editId').value = id;
+  document.getElementById('fType').value = c.type;
+  document.getElementById('fType').disabled = true;
+  document.getElementById('fTitle').value = c.title;
+  document.getElementById('fContent').value = c.content;
+  document.getElementById('fDuration').value = c.duration_minutes;
+  document.getElementById('modalTitle').textContent = '교육 내용 수정';
+  document.getElementById('modalAlert').className = 'alert hidden';
+  document.getElementById('modalOverlay').classList.remove('hidden');
+}
+
+function closeModal() {
+  document.getElementById('modalOverlay').classList.add('hidden');
+}
+
+async function saveContent() {
+  const id = document.getElementById('editId').value;
+  const body = {
+    type: document.getElementById('fType').value,
+    title: document.getElementById('fTitle').value.trim(),
+    content: document.getElementById('fContent').value.trim(),
+    duration_minutes: parseInt(document.getElementById('fDuration').value) || 10
+  };
+  if (!body.title) return showModalAlert('제목을 입력하세요.');
+  if (!body.content) return showModalAlert('내용을 입력하세요.');
+
+  const btn = document.getElementById('saveBtn');
+  btn.disabled = true;
+  try {
+    const res = id ? await apiPut(`/api/education/${id}`, body) : await apiPost('/api/education', body);
+    if (res?.error) return showModalAlert(res.error);
+    closeModal();
+    showAlert('alertBox', '저장되었습니다.', 'success');
+    loadContents();
+  } finally { btn.disabled = false; }
+}
+
+async function deleteContent(id) {
+  if (!confirmAction('이 교육 내용을 삭제하시겠습니까?')) return;
+  const res = await apiDelete(`/api/education/${id}`);
+  if (res?.error) { showAlert('alertBox', res.error, 'danger'); return; }
+  showAlert('alertBox', '삭제되었습니다.', 'success');
+  loadContents();
+}
+
+function showModalAlert(msg) {
+  const el = document.getElementById('modalAlert');
+  el.textContent = msg;
+  el.className = 'alert alert-danger';
+}
+
+loadContents();
+</script>
+</body>
+</html>

@@ -1,0 +1,137 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>관리자 대시보드 - TBM 교육 관리</title>
+<link rel="stylesheet" href="/css/style.css">
+</head>
+<body>
+<div class="layout">
+  <aside class="sidebar" id="sidebar">
+    <div class="sidebar-logo">
+      <h2>🦺 TBM 교육 관리</h2>
+      <div class="version">안전 교육 이수 관리 시스템</div>
+    </div>
+    <div class="sidebar-user">
+      <div class="name" id="sidebarName">-</div>
+      <span class="role-badge" id="sidebarRole">-</span>
+    </div>
+    <nav id="sidebarNav"></nav>
+    <div class="sidebar-footer">
+      <button class="btn btn-secondary btn-block" onclick="logout()">🚪 로그아웃</button>
+    </div>
+  </aside>
+
+  <main class="main-content">
+    <div class="page-header">
+      <div>
+        <h1>대시보드</h1>
+        <p>TBM 교육 현황을 한눈에 확인하세요</p>
+      </div>
+      <div>
+        <span id="todayDate" style="color:var(--gray-600);font-size:.9rem;"></span>
+      </div>
+    </div>
+
+    <div class="stats-grid" id="statsGrid">
+      <div class="stat-card"><div class="stat-icon blue">👷</div><div><div class="stat-value" id="statWorkers">-</div><div class="stat-label">전체 근로자</div></div></div>
+      <div class="stat-card"><div class="stat-icon green">✅</div><div><div class="stat-value" id="statTodayRate">-</div><div class="stat-label">오늘 TBM 이수율</div></div></div>
+      <div class="stat-card"><div class="stat-icon orange">📋</div><div><div class="stat-value" id="statSessions">-</div><div class="stat-label">이번 달 세션</div></div></div>
+      <div class="stat-card"><div class="stat-icon purple">🆕</div><div><div class="stat-value" id="statPendingOri">-</div><div class="stat-label">신규 교육 미이수</div></div></div>
+    </div>
+
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:1.5rem;flex-wrap:wrap;">
+      <div class="card">
+        <div class="card-header">
+          <h3 class="card-title">최근 TBM 세션</h3>
+          <a href="/admin/sessions.html" class="btn btn-outline btn-sm">전체 보기</a>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>날짜</th><th>진행자</th><th>장소</th><th>출석</th><th>상태</th></tr></thead>
+            <tbody id="recentSessions"><tr><td colspan="5" class="empty-state">로딩 중...</td></tr></tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-header">
+          <h3 class="card-title">신규 교육 현황</h3>
+          <a href="/admin/reports.html" class="btn btn-outline btn-sm">상세 보기</a>
+        </div>
+        <div id="orientationList"><p style="color:var(--gray-600);text-align:center;padding:2rem;">로딩 중...</p></div>
+      </div>
+    </div>
+  </main>
+</div>
+
+<script src="/js/common.js"></script>
+<script>
+initPage(['admin', 'supervisor']);
+
+async function loadDashboard() {
+  const today = new Date();
+  document.getElementById('todayDate').textContent = today.toLocaleDateString('ko-KR', {year:'numeric',month:'long',day:'numeric',weekday:'short'});
+
+  try {
+    const [workersRes, sessionsRes, oriRes] = await Promise.all([
+      api('/api/workers?role=worker&active=1'),
+      api('/api/reports/sessions'),
+      api('/api/reports/orientation')
+    ]);
+
+    const workers = workersRes.workers || [];
+    document.getElementById('statWorkers').textContent = workers.length;
+
+    const thisMonth = today.toISOString().slice(0,7);
+    const sessions = (sessionsRes.sessions || []);
+    const monthSessions = sessions.filter(s => s.session_date?.startsWith(thisMonth));
+    document.getElementById('statSessions').textContent = monthSessions.length;
+
+    const pending = oriRes.pending || [];
+    document.getElementById('statPendingOri').textContent = pending.length;
+
+    // Today's TBM rate
+    const todayStr = today.toISOString().slice(0,10);
+    const todaySessions = sessions.filter(s => s.session_date === todayStr);
+    const todayAttendees = todaySessions.reduce((s,x) => s + (x.attendee_count||0), 0);
+    const rate = workers.length > 0 && todaySessions.length > 0
+      ? Math.round(todayAttendees / workers.length * 100) + '%'
+      : todaySessions.length === 0 ? '미실시' : '0%';
+    document.getElementById('statTodayRate').textContent = rate;
+
+    // Recent sessions table
+    const tbody = document.getElementById('recentSessions');
+    if (!sessions.length) {
+      tbody.innerHTML = '<tr><td colspan="5"><div class="empty-state"><div class="icon">📋</div><p>세션이 없습니다</p></div></td></tr>';
+    } else {
+      tbody.innerHTML = sessions.slice(0,8).map(s => `
+        <tr>
+          <td>${s.session_date}</td>
+          <td>${s.supervisor_name||'-'}</td>
+          <td>${s.location||'-'}</td>
+          <td>${s.attendee_count||0}명</td>
+          <td><span class="badge ${s.status==='open'?'badge-green':'badge-gray'}">${s.status==='open'?'진행중':'완료'}</span></td>
+        </tr>`).join('');
+    }
+
+    // Orientation pending
+    const oriDiv = document.getElementById('orientationList');
+    if (!pending.length) {
+      oriDiv.innerHTML = '<div class="empty-state"><div class="icon">🎉</div><p>미이수 신입사원이 없습니다</p></div>';
+    } else {
+      oriDiv.innerHTML = `<div class="table-wrap"><table>
+        <thead><tr><th>이름</th><th>부서</th><th>입사일</th></tr></thead>
+        <tbody>${pending.map(w=>`<tr><td>${w.name}</td><td>${w.department||'-'}</td><td>${w.hire_date||'-'}</td></tr>`).join('')}</tbody>
+      </table></div>`;
+    }
+  } catch (e) {
+    console.error(e);
+  }
+}
+
+loadDashboard();
+</script>
+</body>
+</html>

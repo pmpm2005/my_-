@@ -1,0 +1,315 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>교육시간·보고서 - TBM 교육 관리</title>
+<link rel="stylesheet" href="/css/style.css">
+<style>
+.certificate {
+  border: 3px double #333;
+  padding: 48px 40px;
+  text-align: center;
+  max-width: 680px;
+  margin: 0 auto;
+  font-family: '맑은 고딕', serif;
+}
+.certificate .cert-header { font-size: 1.25rem; font-weight: 700; margin-bottom: 2rem; }
+.certificate h1 { font-size: 2.2rem; font-weight: 700; margin-bottom: 1.5rem; }
+.certificate .cert-name { font-size: 2.8rem; font-weight: 700; border-bottom: 2px solid #333; padding-bottom: .5rem; margin: 1.5rem 0; }
+.certificate .cert-body { font-size: 1rem; line-height: 2; margin: 1.5rem 0; text-align: left; }
+.certificate .cert-date { font-size: 1.1rem; margin-top: 2rem; }
+.certificate .cert-sig { margin-top: 3rem; font-size: 1.1rem; font-weight: 700; }
+</style>
+</head>
+<body>
+<div class="layout">
+  <aside class="sidebar" id="sidebar">
+    <div class="sidebar-logo"><h2>🦺 TBM 교육 관리</h2><div class="version">안전 교육 이수 관리 시스템</div></div>
+    <div class="sidebar-user"><div class="name" id="sidebarName">-</div><span class="role-badge" id="sidebarRole">-</span></div>
+    <nav id="sidebarNav"></nav>
+    <div class="sidebar-footer"><button class="btn btn-secondary btn-block" onclick="logout()">🚪 로그아웃</button></div>
+  </aside>
+
+  <main class="main-content" id="mainContent">
+    <div class="page-header">
+      <div><h1>📈 교육시간·보고서</h1><p>근로자별 교육 이수 현황 및 TBM 수료 보고서</p></div>
+    </div>
+
+    <div class="tabs">
+      <button class="tab-btn active" data-tab="tabHours">교육시간 관리</button>
+      <button class="tab-btn" data-tab="tabSessions">TBM 보고서</button>
+      <button class="tab-btn" data-tab="tabOri">신규 교육 현황</button>
+    </div>
+
+    <!-- 교육시간 -->
+    <div id="tabHours" class="tab-content active">
+      <div class="card">
+        <div class="card-header">
+          <h3 class="card-title">근로자별 교육 이수 현황</h3>
+          <button class="btn btn-outline btn-sm" onclick="loadHours()">🔄 새로고침</button>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>이름</th><th>부서</th><th>총 이수 횟수</th><th>총 교육 시간</th><th>상세 / 이수증</th></tr></thead>
+            <tbody id="hoursTable"><tr><td colspan="5"><div class="empty-state"><div class="icon">⏳</div></div></td></tr></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+
+    <!-- TBM 보고서 -->
+    <div id="tabSessions" class="tab-content">
+      <div class="card">
+        <div class="card-header">
+          <h3 class="card-title">TBM 수료 보고서</h3>
+          <div style="display:flex;gap:.5rem">
+            <input class="form-control" type="date" id="rStart" style="width:auto">
+            <input class="form-control" type="date" id="rEnd" style="width:auto">
+            <button class="btn btn-primary btn-sm" onclick="loadSessionReports()">검색</button>
+          </div>
+        </div>
+        <div id="sessionReports"><div class="empty-state"><div class="icon">⏳</div></div></div>
+      </div>
+    </div>
+
+    <!-- 신규 교육 현황 -->
+    <div id="tabOri" class="tab-content">
+      <div class="card">
+        <div class="card-header">
+          <h3 class="card-title">신규 교육 이수 현황</h3>
+          <button class="btn btn-outline btn-sm" onclick="loadOrientation()">🔄 새로고침</button>
+        </div>
+        <div class="tabs" style="margin-top:0">
+          <button class="tab-btn active" data-tab="oriPending" onclick="void 0">미이수</button>
+          <button class="tab-btn" data-tab="oriDone" onclick="void 0">이수 완료</button>
+        </div>
+        <div id="oriPending" class="tab-content active">
+          <div id="oriPendingList"></div>
+        </div>
+        <div id="oriDone" class="tab-content">
+          <div id="oriDoneList"></div>
+        </div>
+      </div>
+    </div>
+  </main>
+</div>
+
+<!-- Worker Detail / Certificate Modal -->
+<div class="modal-overlay hidden" id="certModal">
+  <div class="modal" style="max-width:700px">
+    <div class="modal-header">
+      <h3 id="certModalTitle">교육 이력</h3>
+      <button class="modal-close" onclick="closeModal('certModal')">✕</button>
+    </div>
+    <div class="modal-body" id="certModalBody"></div>
+    <div class="modal-footer">
+      <button class="btn btn-secondary" onclick="closeModal('certModal')">닫기</button>
+      <button class="btn btn-primary no-print" onclick="printCertificate()">🖨️ 이수증 출력</button>
+    </div>
+  </div>
+</div>
+
+<!-- Certificate Print Area (hidden, shown on print) -->
+<div id="certPrintArea" class="print-only" style="display:none"></div>
+
+<script src="/js/common.js"></script>
+<script>
+initPage(['admin', 'supervisor']);
+initTabs('.main-content');
+
+let currentWorker = null;
+
+async function loadHours() {
+  const data = await api('/api/reports/hours');
+  const hours = data?.hours || [];
+  const tbody = document.getElementById('hoursTable');
+  if (!hours.length) {
+    tbody.innerHTML = '<tr><td colspan="5"><div class="empty-state"><div class="icon">👷</div><p>근로자가 없습니다</p></div></td></tr>';
+    return;
+  }
+  tbody.innerHTML = hours.map(h => `
+    <tr>
+      <td><strong>${escHtml(h.name)}</strong></td>
+      <td>${escHtml(h.department)||'-'}</td>
+      <td>${h.session_count}회</td>
+      <td>${h.total_minutes}분 (${Math.floor(h.total_minutes/60)}시간 ${h.total_minutes%60}분)</td>
+      <td>
+        <button class="btn btn-sm btn-outline" onclick="showWorkerDetail(${h.id},'${escHtml(h.name)}')">상세 보기</button>
+      </td>
+    </tr>`).join('');
+}
+
+async function showWorkerDetail(id, name) {
+  currentWorker = { id, name };
+  const data = await api(`/api/reports/worker/${id}`);
+  document.getElementById('certModalTitle').textContent = `${name} - 교육 이력`;
+
+  const ori = data.orientation;
+  const records = data.records || [];
+  const completed = records.filter(r => r.status === 'completed');
+
+  document.getElementById('certModalBody').innerHTML = `
+    <div style="margin-bottom:1rem">
+      <strong>총 교육 시간:</strong> ${data.totalMinutes}분
+      | <strong>신규 교육:</strong> <span class="badge ${ori?.status==='completed'?'badge-green':'badge-red'}">${ori?.status==='completed'?'이수 완료':'미이수'}</span>
+    </div>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>날짜</th><th>장소</th><th>교육명</th><th>시간</th><th>상태</th></tr></thead>
+        <tbody>${!records.length
+          ? '<tr><td colspan="5"><div class="empty-state"><p>교육 이력이 없습니다</p></div></td></tr>'
+          : records.map(r=>`<tr>
+              <td>${r.session_date}</td>
+              <td>${escHtml(r.location)||'-'}</td>
+              <td>${escHtml(r.content_title)||'TBM'}</td>
+              <td>${r.duration_minutes||10}분</td>
+              <td><span class="badge ${r.status==='completed'?'badge-green':'badge-gray'}">${r.status==='completed'?'완료':'미완료'}</span></td>
+            </tr>`).join('')}
+        </tbody>
+      </table>
+    </div>`;
+
+  document.getElementById('certModal').classList.remove('hidden');
+}
+
+async function printCertificate() {
+  if (!currentWorker) return;
+  const data = await api(`/api/reports/worker/${currentWorker.id}`);
+  const ori = data.orientation;
+  if (!ori || ori.status !== 'completed') {
+    alert('신규 교육 이수가 완료되어야 이수증을 발급할 수 있습니다.');
+    return;
+  }
+
+  // Mark as printed
+  await apiPost('/api/orientation/print', { worker_id: currentWorker.id });
+
+  const w = data.worker;
+  const now = new Date().toLocaleDateString('ko-KR');
+  const certHtml = `
+    <div class="certificate">
+      <div class="cert-header">TBM 교육 관리 시스템</div>
+      <h1>교 육 이 수 증</h1>
+      <div class="cert-name">${escHtml(w.name)}</div>
+      <div class="cert-body">
+        <p>소속: ${escHtml(w.department||'-')}</p>
+        <p>입사일: ${w.hire_date||'-'}</p>
+        <p>신규 교육 이수일: ${fmtDate(ori.completed_at)}</p>
+        <p>누적 TBM 교육 시간: ${data.totalMinutes}분</p>
+        <br>
+        <p>위 사람은 당사의 TBM(Tool Box Meeting) 안전 교육 및<br>신규 입사자 교육을 성실히 이수하였음을 증명합니다.</p>
+      </div>
+      <div class="cert-date">발급일: ${now}</div>
+      <div class="cert-sig">
+        <p style="margin-top:3rem;border-top:1px solid #333;padding-top:1rem;display:inline-block;min-width:200px">
+          관리자 (서명)
+        </p>
+      </div>
+    </div>`;
+
+  document.getElementById('certPrintArea').innerHTML = certHtml;
+  document.getElementById('certPrintArea').style.display = 'block';
+  window.print();
+  setTimeout(() => {
+    document.getElementById('certPrintArea').style.display = 'none';
+  }, 1000);
+}
+
+async function loadSessionReports() {
+  const start = document.getElementById('rStart').value;
+  const end = document.getElementById('rEnd').value;
+  let url = '/api/reports/sessions?';
+  if (start) url += `start=${start}&`;
+  if (end) url += `end=${end}`;
+  const data = await api(url);
+  const sessions = data?.sessions || [];
+  const el = document.getElementById('sessionReports');
+  if (!sessions.length) {
+    el.innerHTML = '<div class="empty-state"><div class="icon">📋</div><p>보고서가 없습니다</p></div>';
+    return;
+  }
+  el.innerHTML = `<div class="table-wrap"><table>
+    <thead><tr><th>날짜</th><th>진행자</th><th>장소</th><th>교육명</th><th>출석</th><th>사진</th><th>보고서</th></tr></thead>
+    <tbody>${sessions.map(s=>`
+      <tr>
+        <td>${s.session_date}</td>
+        <td>${escHtml(s.supervisor_name)||'-'}</td>
+        <td>${escHtml(s.location)||'-'}</td>
+        <td>${escHtml(s.content_title)||'-'}</td>
+        <td>${s.attendee_count||0}명</td>
+        <td>${s.photo_count||0}장</td>
+        <td>${s.report_text
+          ? `<details><summary class="badge badge-green" style="cursor:pointer">보기</summary><div style="white-space:pre-wrap;font-size:.85rem;padding:.5rem;background:var(--gray-50);border-radius:4px;margin-top:.5rem">${escHtml(s.report_text)}</div></details>`
+          : '<span class="badge badge-gray">미작성</span>'}</td>
+      </tr>`).join('')}
+    </tbody>
+  </table></div>`;
+}
+
+async function loadOrientation() {
+  const data = await api('/api/reports/orientation');
+  const pending = data?.pending || [];
+  const done = data?.completed || [];
+
+  const pendingEl = document.getElementById('oriPendingList');
+  pendingEl.innerHTML = !pending.length
+    ? '<div class="empty-state"><div class="icon">🎉</div><p>미이수 신입사원이 없습니다</p></div>'
+    : `<div class="table-wrap"><table>
+        <thead><tr><th>이름</th><th>부서</th><th>입사일</th><th>처리</th></tr></thead>
+        <tbody>${pending.map(w=>`<tr>
+          <td>${escHtml(w.name)}</td>
+          <td>${escHtml(w.department)||'-'}</td>
+          <td>${w.hire_date||'-'}</td>
+          <td><button class="btn btn-sm btn-success" onclick="markOri(${w.id})">이수 처리</button></td>
+        </tr>`).join('')}</tbody>
+      </table></div>`;
+
+  const doneEl = document.getElementById('oriDoneList');
+  doneEl.innerHTML = !done.length
+    ? '<div class="empty-state"><div class="icon">📋</div><p>이수 완료 기록이 없습니다</p></div>'
+    : `<div class="table-wrap"><table>
+        <thead><tr><th>이름</th><th>부서</th><th>이수일</th><th>이수증</th></tr></thead>
+        <tbody>${done.map(w=>`<tr>
+          <td>${escHtml(w.name)}</td>
+          <td>${escHtml(w.department)||'-'}</td>
+          <td>${fmtDateTime(w.completed_at)}</td>
+          <td><span class="badge ${w.certificate_printed_at?'badge-blue':'badge-gray'}">${w.certificate_printed_at?'발급됨':'미발급'}</span></td>
+        </tr>`).join('')}</tbody>
+      </table></div>`;
+}
+
+async function markOri(workerId) {
+  if (!confirmAction('이 근로자를 신규 교육 이수 처리하시겠습니까?')) return;
+  const res = await apiPost('/api/orientation/mark', { worker_id: workerId });
+  if (res?.error) { alert(res.error); return; }
+  loadOrientation();
+}
+
+function closeModal(id) {
+  document.getElementById(id).classList.add('hidden');
+}
+
+// Set default date range (this month)
+const now = new Date();
+const y = now.getFullYear(), m = String(now.getMonth()+1).padStart(2,'0');
+document.getElementById('rStart').value = `${y}-${m}-01`;
+document.getElementById('rEnd').value = now.toISOString().slice(0,10);
+
+loadHours();
+loadSessionReports();
+loadOrientation();
+
+// Sub-tab for orientation
+document.querySelectorAll('#tabOri .tab-btn').forEach(btn => {
+  btn.addEventListener('click', () => {
+    document.querySelectorAll('#tabOri .tab-btn').forEach(b => b.classList.remove('active'));
+    document.querySelectorAll('#tabOri .tab-content').forEach(c => c.classList.remove('active'));
+    btn.classList.add('active');
+    const tc = document.getElementById(btn.dataset.tab);
+    if (tc) tc.classList.add('active');
+  });
+});
+</script>
+</body>
+</html>

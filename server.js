@@ -1,161 +1,90 @@
-const express = require('express');
-const multer = require('multer');
-const path = require('path');
+const http = require('http');
 const fs = require('fs');
-const GoogleSheetsService = require('./googleSheets');
-const ExcelParser = require('./excelParser');
-require('dotenv').config();
+const path = require('path');
+const { parseCookies, serveStatic, sendJson, parseBody, matchPath } = require('./lib/server-utils');
+const { getSession } = require('./lib/session');
 
-const app = express();
+// Load .env
+try {
+  fs.readFileSync('.env', 'utf8').split('\n').forEach(line => {
+    const m = line.match(/^([^#=\s][^=]*)=(.*)$/);
+    if (m) process.env[m[1].trim()] = m[2].trim();
+  });
+} catch {}
+
 const PORT = process.env.PORT || 3000;
+const PUBLIC_DIR = path.join(__dirname, 'public');
+const UPLOADS_DIR = path.join(__dirname, 'uploads');
 
-// uploads 폴더 생성
-const uploadsDir = path.join(__dirname, 'uploads');
-if (!fs.existsSync(uploadsDir)) {
-  fs.mkdirSync(uploadsDir);
-}
+const routes = [
+  ...require('./routes/auth'),
+  ...require('./routes/admin'),
+  ...require('./routes/sessions'),
+  ...require('./routes/worker')
+];
 
-// Multer 설정 (파일 업로드)
-const storage = multer.diskStorage({
-  destination: (req, file, cb) => {
-    cb(null, uploadsDir);
-  },
-  filename: (req, file, cb) => {
-    const uniqueName = `${Date.now()}-${file.originalname}`;
-    cb(null, uniqueName);
-  },
+// Literal paths take priority over parameterized paths
+routes.sort((a, b) => {
+  const aParam = a.path.includes(':') ? 1 : 0;
+  const bParam = b.path.includes(':') ? 1 : 0;
+  return aParam - bParam;
 });
 
-const upload = multer({
-  storage,
-  fileFilter: (req, file, cb) => {
-    const ext = path.extname(file.originalname).toLowerCase();
-    if (ext !== '.xlsx' && ext !== '.xls') {
-      return cb(new Error('엑셀 파일만 업로드 가능합니다 (.xlsx, .xls)'));
-    }
-    cb(null, true);
-  },
-});
-
-// 미들웨어
-app.use(express.json());
-app.use(express.urlencoded({ extended: true }));
-app.use(express.static('public'));
-
-// Google Sheets 서비스 초기화
-const googleSheetsService = new GoogleSheetsService();
-
-// 서버 시작 시 Google Sheets API 연결
-googleSheetsService.initialize().catch(err => {
-  console.error('⚠️  Google Sheets 연결 실패. credentials.json을 확인하세요.');
-});
-
-// 라우트: 홈페이지
-app.get('/', (req, res) => {
-  res.sendFile(path.join(__dirname, 'public', 'index.html'));
-});
-
-// 라우트: 엑셀 파일 업로드
-app.post('/upload', upload.single('excelFile'), async (req, res) => {
+const server = http.createServer(async (req, res) => {
   try {
-    if (!req.file) {
-      return res.status(400).json({
-        success: false,
-        message: '파일이 업로드되지 않았습니다.',
-      });
+    const url = new URL(req.url, `http://${req.headers.host}`);
+    const pathname = url.pathname;
+
+    // Serve uploaded photos
+    if (req.method === 'GET' && pathname.startsWith('/uploads/')) {
+      return serveStatic(res, path.join(UPLOADS_DIR, pathname.slice('/uploads/'.length)));
     }
 
-    console.log(`📁 업로드된 파일: ${req.file.originalname}`);
-
-    // 1. 엑셀 파일 파싱
-    const rawData = ExcelParser.parseExcelFile(req.file.path);
-    console.log(`📊 읽은 데이터: ${rawData.length}개 행`);
-
-    // 2. 데이터 정리
-    const formattedData = ExcelParser.formatData(rawData);
-    console.log(`✅ 정리된 데이터: ${formattedData.length}개 행`);
-
-    if (formattedData.length === 0) {
-      // 업로드된 파일 삭제
-      fs.unlinkSync(req.file.path);
-
-      return res.status(400).json({
-        success: false,
-        message: '유효한 데이터가 없습니다. 엑셀 파일 형식을 확인하세요.',
-      });
+    // Serve static files
+    if (req.method === 'GET' && !pathname.startsWith('/api/')) {
+      let filePath = path.join(PUBLIC_DIR, pathname);
+      if (pathname.endsWith('/') || !path.extname(pathname)) {
+        const candidates = [
+          path.join(PUBLIC_DIR, pathname, 'index.html'),
+          path.join(PUBLIC_DIR, pathname.replace(/\/$/, '') + '.html')
+        ];
+        filePath = candidates.find(p => fs.existsSync(p)) || candidates[0];
+      }
+      return serveStatic(res, filePath);
     }
 
-    // 3. Google Sheets에 헤더 확인
-    await googleSheetsService.ensureHeaders();
+    // API routing
+    const cookies = parseCookies(req);
+    const session = getSession(cookies.session);
 
-    // 4. 기존 데이터 읽기
-    const existingData = await googleSheetsService.getExistingData();
-    console.log(`📋 기존 데이터: ${existingData.length}개 행`);
+    for (const route of routes) {
+      if (route.method !== req.method) continue;
+      const params = matchPath(route.path, pathname);
+      if (params === null) continue;
 
-    // 5. 새 데이터 추가 (헤더 제외)
-    const existingDataWithoutHeader = existingData.slice(1);
-    const combinedData = [...existingDataWithoutHeader, ...formattedData];
+      req.params = params;
+      req.query = Object.fromEntries(url.searchParams);
+      req.session = session;
 
-    // 6. 데이터 정렬
-    const sortedData = ExcelParser.sortData(combinedData);
+      if (!['GET', 'DELETE'].includes(req.method)) {
+        req.body = await parseBody(req);
+      }
 
-    // 7. 헤더 추가
-    const headers = ['근무일', '이름', '휴대폰끝자리', '출근시간', '퇴근시간'];
-    const finalData = [headers, ...sortedData];
-
-    // 8. Google Sheets에 전체 데이터 업데이트
-    await googleSheetsService.updateAllData(finalData);
-
-    // 9. 업로드된 파일 삭제
-    fs.unlinkSync(req.file.path);
-
-    res.json({
-      success: true,
-      message: `${formattedData.length}개 행이 추가되었습니다.`,
-      totalRows: sortedData.length,
-    });
-
-  } catch (error) {
-    console.error('❌ 업로드 처리 중 오류:', error);
-
-    // 업로드된 파일 삭제
-    if (req.file && fs.existsSync(req.file.path)) {
-      fs.unlinkSync(req.file.path);
+      await route.handler(req, res);
+      return;
     }
 
-    res.status(500).json({
-      success: false,
-      message: '서버 오류가 발생했습니다.',
-      error: error.message,
-    });
+    sendJson(res, 404, { error: '요청한 경로를 찾을 수 없습니다.' });
+  } catch (err) {
+    console.error('[서버 오류]', err);
+    sendJson(res, 500, { error: '서버 내부 오류가 발생했습니다.' });
   }
 });
 
-// 라우트: 현재 데이터 조회
-app.get('/data', async (req, res) => {
-  try {
-    const data = await googleSheetsService.getExistingData();
+// Initialize DB on startup
+const { getDb } = require('./db/connection');
+getDb();
 
-    res.json({
-      success: true,
-      data: data,
-      totalRows: data.length - 1, // 헤더 제외
-    });
-  } catch (error) {
-    console.error('데이터 조회 오류:', error);
-    res.status(500).json({
-      success: false,
-      message: '데이터 조회 중 오류가 발생했습니다.',
-      error: error.message,
-    });
-  }
-});
-
-// 서버 시작
-app.listen(PORT, () => {
-  console.log(`
-🚀 서버가 시작되었습니다!
-📍 URL: http://localhost:${PORT}
-📊 Google Sheets ID: ${process.env.SPREADSHEET_ID}
-  `);
+server.listen(PORT, () => {
+  console.log(`🚀 TBM 교육 관리 시스템 시작: http://localhost:${PORT}`);
 });
